@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>تمثيل النسب المئوية</title>
+<style>
+    body {    
+        font-family: Arial;    
+        text-align: center;    
+        direction: rtl;    
+        background: linear-gradient(to right, #eef2ff, #f8fafc);
+    }
+    h1 { font-size: 32px; color: #1e40af; }
+    .grid {    
+        display: grid;    
+        grid-template-columns: repeat(10, 42px);    
+        gap: 5px;    
+        justify-content: center;    
+        margin: 20px;
+    }
+    .cell {    
+        width: 42px;    
+        height: 42px;    
+        background: white;    
+        border: 1px solid #ccc;
+        cursor: pointer;
+    }
+    .cell.active { background: #22c55e; }
+    .panel {    
+        font-size: 22px;    
+        margin: 10px;
+        color: #334155;
+    }
+    .question {    
+        font-size: 28px;    
+        font-weight: bold;    
+        margin: 15px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        min-height: 60px;
+    }
+    .feedback { font-size: 24px; font-weight: bold; margin-top: 10px; height: 30px; }
+    .explain { font-size: 20px; color: #64748b; margin-bottom: 10px; }
+    
+    button {    
+        font-size: 18px;    
+        padding: 12px 25px;    
+        margin: 5px;    
+        border-radius: 8px;    
+        border: none;    
+        background: #3b82f6;    
+        color: white;    
+        cursor: pointer;
+        transition: 0.3s;
+    }
+    button:hover { background: #2563eb; }
+    
+    .hidden { display: none !important; }
+    
+    #result-screen {
+        background: white;
+        padding: 40px;
+        border-radius: 20px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        display: inline-block;
+        margin-top: 20px;
+    }
+
+    .frac {
+        display: inline-flex;
+        flex-direction: column;
+        vertical-align: middle;
+        text-align: center;
+        font-size: 0.9em;
+        margin: 0 5px;
+        line-height: 1.1;
+    }
+    .frac span.top { border-bottom: 2px solid #333; padding: 0 5px; }
+    .frac span.bottom { padding: 0 5px; }
+</style>
+</head>
+<body>
+
+<h1>🎯 تمثيل النسب المئوية</h1>
+
+<div id="game-container">
+    <div class="panel">⭐ النقاط: <span id="score">0</span> | 📊 المظلل: <span id="percent">0</span> مربع</div>
+    <div class="question" id="question"></div>
+    <div class="grid" id="grid"></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="explain" id="explain"></div>
+
+    <div id="controls">
+        <button onclick="checkAnswer()">تحقق من الإجابة ✅</button>
+        <button onclick="resetGrid()" style="background: #94a3b8;">مسح التظليل 🔄</button>
+    </div>
+</div>
+
+<div id="result-screen" class="hidden">
+    <h2 style="color: #059669;">تم الانتهاء من التحدي بنجاح! 🎉</h2>
+    <p style="font-size: 28px;">نقاطك النهائية: <span id="final-score">0</span> من 40</p>
+    <button onclick="location.reload()">إعادة اللعب 🔁</button>
+</div>
+
+<script>
+const soundCorrect = new Audio('https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3');
+const soundWrong = new Audio('https://assets.mixkit.co/active_storage/sfx/2018/2018-preview.mp3');
+const soundSuccess = new Audio('https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3');
+
+let count=0, score=0, target=0;
+let isDragging=false, paintMode=true;
+let currentIdx = 0;
+
+function f(n, d) {
+    return `<div class="frac"><span class="top">${n}</span><span class="bottom">${d}</span></div>`;
+}
+
+const quizData = [
+    { text: "ظلل لتمثيل 25% على النموذج المعطى", targetVal: 25 },
+    { text: "ظلل لتمثيل 40% على النموذج المعطى", targetVal: 40 },
+    { text: `ظلل لتمثيل ${f(1, 4)} على النموذج المعطى`, targetVal: 25 },
+    { text: `ظلل لتمثيل ${f(3, 4)} على النموذج المعطى`, targetVal: 75 }
+];
+
+function loadNextQuestion() {
+    if (currentIdx < quizData.length) {
+        resetGrid();
+        document.getElementById("feedback").textContent = "";
+        document.getElementById("explain").textContent = "";
+        
+        let q = quizData[currentIdx];
+        target = q.targetVal;
+        document.getElementById("question").innerHTML = q.text;
+    } else {
+        showFinalResults();
+    }
+}
+
+function showFinalResults() {
+    soundSuccess.play();
+    document.getElementById("game-container").classList.add("hidden");
+    document.getElementById("result-screen").classList.remove("hidden");
+    document.getElementById("final-score").textContent = score;
+}
+
+const grid=document.getElementById("grid");
+for(let i=0;i<100;i++){
+    const cell=document.createElement("div");
+    cell.classList.add("cell");
+
+    cell.addEventListener("mousedown",()=>{
+        isDragging=true;
+        paintMode=!cell.classList.contains("active");
+        toggle(cell);
+    });
+    cell.addEventListener("mouseover",()=>{ if(isDragging) toggle(cell); });
+    cell.addEventListener("touchstart",(e)=>{
+        e.preventDefault();
+        isDragging=true;
+        paintMode=!cell.classList.contains("active");
+        toggle(cell);
+    });
+    cell.addEventListener("touchmove",(e)=>{
+        const touch=e.touches[0];
+        const el=document.elementFromPoint(touch.clientX,touch.clientY);
+        if(el && el.classList.contains("cell")) toggle(el);
+    });
+    grid.appendChild(cell);
+}
+
+document.addEventListener("mouseup",()=>isDragging=false);
+document.addEventListener("touchend",()=>isDragging=false);
+
+function toggle(cell){
+    paintMode ? cell.classList.add("active") : cell.classList.remove("active");
+    updateCount();
+}
+
+function updateCount(){
+    count=document.querySelectorAll(".active").length;
+    document.getElementById("percent").textContent=count;
+}
+
+function checkAnswer(){
+    let feedback=document.getElementById("feedback");
+    let explain=document.getElementById("explain");
+
+    if(count===target){
+        score+=10;
+        soundCorrect.play();
+        feedback.textContent = "🌟 رائع! إجابة مذهلة";
+        feedback.style.color = "#16a34a";
+    } else {
+        soundWrong.play();
+        feedback.textContent = "❌ حاولي مرة أخرى";
+        feedback.style.color = "#dc2626";
+        explain.textContent = "المطلوب تظليل " + target + " مربعات.";
+    }
+
+    document.getElementById("score").textContent = score;
+    
+    currentIdx++;
+    setTimeout(loadNextQuestion, 2000);
+}
+
+function resetGrid(){
+    document.querySelectorAll(".cell").forEach(c=>c.classList.remove("active"));
+    updateCount();
+}
+
+loadNextQuestion();
+</script>
+</body>
+</html>
